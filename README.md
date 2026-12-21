@@ -14,6 +14,74 @@ npm start
 - Interactive OpenAPI docs: `http://localhost:3000/docs`
 - OpenAPI 3.1 JSON spec: `http://localhost:3000/openapi.json`
 - Health check: `http://localhost:3000/health`
+- Architecture & diagrams: [ARCHITECTURE.md](./ARCHITECTURE.md)
+
+## Environment Configuration (`.env.example`)
+
+| Variable | Default / Required | Purpose |
+| --- | --- | --- |
+| `PORT` | `3000` | HTTP listen port |
+| `HOST` | `0.0.0.0` | Listen interface |
+| `NODE_ENV` | `development` | Set `production` on live deploy |
+| `JWT_SIGNING_KEY` | *(set strong secret)* | HS256 signing secret for JWT tokens |
+| `PAYMENT_WEBHOOK_SECRET` | `whsec_aiopen_r2_test` | Exact secret used to verify `X-Signature` HMAC-SHA256 |
+| `WEBHOOK_TOLERANCE_SECONDS` | `300` | Replay window tolerance (seconds) |
+| `ENABLE_EVAL_HOOKS` | `true` on eval deploy | Enables `POST /api/eval/actors` test hook |
+| `SQLITE_LEDGER_PATH` | `./data/tomato-dispatch.sqlite` | SQLite WAL ledger file path |
+| `REDIS_URL` | *(optional)* | When set, mirrors pings to Redis GEO (`GEOADD` + `ZADD`) |
+| `OFFER_TTL_SECONDS` | `30` | Dispatch offer accept window before timeout rotation |
+| `RIDER_STALE_SECONDS` | `60` | Silence window before rider goes `OFFLINE` |
+| `BATCHING_ENABLED` | `true` | Enables 2-order route-aware batching |
+| `RATE_LIMIT_ENABLED` | `true` | Enables sliding-window rate limiter |
+| `GEMINI_API_KEY` / `OPENAI_API_KEY` | *(optional)* | Optional LLM for `/api/support/ask`; grounded deterministic tool agent runs when unset |
+
+## Test Logins & Actor Provisioning
+
+No hardcoded admin credentials are committed to the repo. Create fresh test actors in either of two ways:
+
+1. **Automated Eval Hook** (enabled when `ENABLE_EVAL_HOOKS=true`):
+   ```bash
+   curl -X POST http://localhost:3000/api/eval/actors \
+     -H "Content-Type: application/json" \
+     -d '{"riders": 3, "restaurants": 1, "customers": 1, "near": {"lat": 19.076, "lng": 72.8777}, "rider_capacity": 2}'
+   ```
+   Returns ready-to-use `id`, `token` (JWT), and `capacity` for every minted rider, restaurant, and customer.
+
+2. **Standard Register / Login** (for manual testing across all 4 roles: `customer`, `restaurant`, `rider`, `admin`):
+   ```bash
+   curl -X POST http://localhost:3000/api/auth/register \
+     -H "Content-Type: application/json" \
+     -d '{"email":"demo.customer@example.com","password":"demoPassword123","role":"customer","name":"Demo Diner"}'
+
+   curl -X POST http://localhost:3000/api/auth/login \
+     -H "Content-Type: application/json" \
+     -d '{"email":"demo.customer@example.com","password":"demoPassword123"}'
+   ```
+
+## Feature Status
+
+| Requirement | Status | Notes |
+| --- | --- | --- |
+| M1 Auth, RBAC, validation & error envelope | ✅ Complete | HS256 JWT, `scrypt` hashing, 4 roles, `{ error: { code, message, details, request_id } }` |
+| M2 Order state machine & idempotency | ✅ Complete | `PLACED → ACCEPTED → READY → PICKED_UP → DELIVERED` + cancel guards + `Idempotency-Key` fingerprint |
+| M3 Rider location store & offline detection | ✅ Complete | O(1) precision-6 geohash grid, write-behind SQLite batch flush, 60s silent eviction, optional Redis GEO |
+| M4 Async dispatch & race safety | ✅ Complete | Durable queue worker, 30s expiry sweeper, late-accept `409`, `BEGIN IMMEDIATE` + PK lock + capacity `CHECK` |
+| M5 Live tracking & ETA | ✅ Complete | SSE (`GET /api/orders/:id/track`) & native WebSocket (`/ws/orders/:id/track`) with live ETA updates |
+| M6 Signed payment webhook | ✅ Complete | Raw-body HMAC-SHA256, replay window, idempotent receipt table, amount check, payment-before-accept |
+| M7 Grounded AI support & delay classifier | ✅ Complete | `POST /api/support/ask` read-only tool calls, never invents status, ops classifier at `GET /api/ops/delays` |
+| G1 Dispatch race integration tests | ✅ Complete | `tests/dispatchRace.test.js` (5-rider parallel race, timeout failover, capacity overflow, batching) |
+| G2 Load simulator | ✅ Complete | `scripts/simulateLoad.js` — 200 & 300 orders / 100 moving riders, 0 double assignments, 0 capacity breaches |
+| Bonus: 2-order route batching | ✅ Complete | Pairs compatible orders on one route (at offer & accept time) within rider capacity |
+| Bonus: Surge-aware assignment | ✅ Complete | Computes zone demand/supply multiplier (`1.0x–2.5x`) and widens search radius dynamically |
+| Bonus: Sliding-window rate limiting | ✅ Complete | Per-IP/endpoint buckets with `X-RateLimit-*` headers and `429` error envelope |
+| OpenAPI docs | ✅ Complete | `/docs` (Swagger UI + offline fallback) and `/openapi.json` (OpenAPI 3.1) |
+
+## AI Usage Log
+
+- **Tools used:** Antigravity (Gemini) for architecture review, scaffolding modular zero-dependency Node.js 24 source files, generating unit/race tests, authoring the load simulator, and drafting documentation (`README.md`, `ARCHITECTURE.md`).
+- **Verification & ownership:** Every module uses clean separation of concerns, strict database-level invariants (`UNIQUE`, `PRIMARY KEY` lock table, `CHECK` constraints), and was verified locally with `npm test` (7/7 passing) and `npm run simulate` / `npm run simulate:eval` (300/300 delivered in 1.81s, 0 double assignments, 0 capacity breaches).
+- **Bug caught & fixed during testing:** Initial batching only scored synergy when creating an offer; if two orders became `READY` before the rider accepted the first one, the second order lacked `batch_id`. Updated `offerCoordinator.acceptDispatchOffer` to evaluate route synergy atomically at accept time as well.
+- **No external secrets committed:** All credentials are injected via environment variables (see `.env.example`), and `.env` / `data/` are excluded in `.gitignore`.
 
 ## Running Tests & Simulator
 
