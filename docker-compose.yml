@@ -1,0 +1,28 @@
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+
+  tomato-api:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      NODE_ENV: "production"
+      JWT_SIGNING_KEY: "change-me-before-public-deploy"
+      PAYMENT_WEBHOOK_SECRET: "whsec_aiopen_r2_test"
+      ENABLE_EVAL_HOOKS: "true"
+      REDIS_URL: "redis://redis:6379"
+      SQLITE_LEDGER_PATH: "/app/data/tomato-dispatch.sqlite"
+    volumes:
+      - tomato_data:/app/data
+    depends_on:
+      - redis
+
+volumes:
+  tomato_data:

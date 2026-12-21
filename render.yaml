@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: tomato-dispatch-backend
+    runtime: node
+    plan: free
+    buildCommand: "echo 'Zero runtime dependencies'"
+    startCommand: "node src/server.js"
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: JWT_SIGNING_KEY
+        generateValue: true
+      - key: PAYMENT_WEBHOOK_SECRET
+        value: whsec_aiopen_r2_test
+      - key: ENABLE_EVAL_HOOKS
+        value: "true"
+      - key: SQLITE_LEDGER_PATH
+        value: ./data/tomato-dispatch.sqlite

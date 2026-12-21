@@ -1,0 +1,30 @@
+{
+  "name": "tomato-dispatch-backend",
+  "version": "1.0.0",
+  "description": "High-concurrency food delivery dispatch backend with async queue, spatial location store, atomic offer locking, live SSE/WebSocket tracking, signed payment webhooks, and grounded AI support.",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test tests/*.test.js",
+    "test:race": "node --test tests/dispatchRace.test.js",
+    "simulate": "node scripts/simulateLoad.js",
+    "simulate:eval": "node scripts/simulateLoad.js --orders 300 --riders 100 --duration-ms 120000"
+  },
+  "keywords": [
+    "dispatch",
+    "delivery",
+    "realtime",
+    "sse",
+    "websocket",
+    "geohash",
+    "sqlite",
+    "redis-geo",
+    "openapi"
+  ],
+  "license": "MIT"
+}
