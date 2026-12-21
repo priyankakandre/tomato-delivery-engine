@@ -178,7 +178,17 @@ export function buildTomatoDispatchApp(settingsOverrides = {}) {
         pathnameText === '/api/eval/actors';
 
       if (!isExemptFromLimit) {
-        const clientIdentityKey = `${resolveCallerIpAddress(incomingEnvelope)}:${isLocationPingPath ? 'ping' : 'std'}`;
+        const bearerSnippet = extractBearerCredential(incomingEnvelope, parsedRequestAddress.searchParams);
+        let rateBucketSubject = resolveCallerIpAddress(incomingEnvelope);
+        if (bearerSnippet) {
+          try {
+            const verifiedCaller = jwtAuthority.verifyAccessCredential(bearerSnippet);
+            rateBucketSubject = verifiedCaller.actorIdentifier;
+          } catch {
+            // Keep IP bucket when token is invalid or missing
+          }
+        }
+        const clientIdentityKey = `${rateBucketSubject}:${isLocationPingPath ? 'ping' : 'std'}`;
         const permitOutcome = rateLimiter.evaluatePermit(clientIdentityKey, isLocationPingPath);
         outboundReply.setHeader('X-RateLimit-Limit', String(permitOutcome.activeCeiling));
         outboundReply.setHeader('X-RateLimit-Remaining', String(permitOutcome.remainingAllowance));
