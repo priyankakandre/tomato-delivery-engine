@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-const RFC6455_GUID_MAGIC = '258EAFA5-E914-47DA-95AB-C5AB0DC85B11';
+const RFC6455_GUID_MAGIC = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
 export function computeWebSocketAcceptToken(clientKeyHeader) {
   return createHash('sha1')
