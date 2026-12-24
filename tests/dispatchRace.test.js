@@ -82,6 +82,7 @@ before(async () => {
     dispatchRetryBackoffMs: 100,
     batchingEnabled: true,
     rateLimitEnabled: false,
+    requestLogsEnabled: false,
   });
   const boundAddress = await raceHarness.startListening();
   raceBaseUrl = boundAddress.baseUrl;

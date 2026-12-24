@@ -84,6 +84,7 @@ export function buildRuntimeSettings(overridesBag = {}) {
     rateLimitEnabled: readBooleanSwitch('RATE_LIMIT_ENABLED', true),
     rateLimitGeneralPerMin: readIntegerSetting('RATE_LIMIT_GENERAL_PER_MIN', 3000, 10),
     rateLimitPingPerMin: readIntegerSetting('RATE_LIMIT_PING_PER_MIN', 5000, 20),
+    requestLogsEnabled: readBooleanSwitch('REQUEST_LOGS_ENABLED', process.env.NODE_ENV !== 'test'),
     geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
     geminiModelName: (process.env.GEMINI_MODEL || 'gemini-2.0-flash').trim(),
     openAiApiKey: (process.env.OPENAI_API_KEY || '').trim(),

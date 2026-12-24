@@ -10,6 +10,7 @@ import { mintTraceIdentifier } from './kernel/uniqueTokens.js';
 import { openLedgerDatabase } from './persistence/ledgerDatabase.js';
 import { createJwtAuthority } from './security/jwtAuthority.js';
 import { createSlidingWindowLimiter } from './security/rateLimiter.js';
+import { createStructuredRequestLogger } from './observability/requestLogger.js';
 import { createGeohashSpatialStore } from './locations/geohashSpatialStore.js';
 import { createRedisGeoAdapter } from './locations/redisGeoAdapter.js';
 import { createBatchingAdvisor } from './dispatch/batchingAdvisor.js';
@@ -38,6 +39,9 @@ export function buildTomatoDispatchApp(settingsOverrides = {}) {
     limiterEnabled: settings.rateLimitEnabled,
     generalCeiling: settings.rateLimitGeneralPerMin,
     pingCeiling: settings.rateLimitPingPerMin,
+  });
+  const requestLogger = createStructuredRequestLogger({
+    loggingEnabled: settings.requestLogsEnabled,
   });
 
   const redisAdapter = createRedisGeoAdapter(settings.redisConnectionUri);
@@ -153,7 +157,22 @@ export function buildTomatoDispatchApp(settingsOverrides = {}) {
 
   const httpListener = createServer(async (incomingEnvelope, outboundReply) => {
     const traceIdentifier = mintTraceIdentifier();
+    const requestStartedHrtime = process.hrtime.bigint();
+    let loggedActorIdentifier = null;
+    let loggedPathnameText = '/';
     outboundReply.setHeader('X-Request-Id', traceIdentifier);
+
+    outboundReply.once('finish', () => {
+      const elapsedNanoseconds = Number(process.hrtime.bigint() - requestStartedHrtime);
+      requestLogger.emitCompletionRecord({
+        httpMethod: incomingEnvelope.method || 'GET',
+        pathnameText: loggedPathnameText,
+        httpStatusNumeric: outboundReply.statusCode,
+        elapsedMilliseconds: elapsedNanoseconds / 1e6,
+        traceIdentifier,
+        actorIdentifier: loggedActorIdentifier,
+      });
+    });
 
     if (incomingEnvelope.method === 'OPTIONS') {
       outboundReply.writeHead(204, {
@@ -171,6 +190,7 @@ export function buildTomatoDispatchApp(settingsOverrides = {}) {
         `http://${incomingEnvelope.headers.host || 'localhost'}`
       );
       const pathnameText = parsedRequestAddress.pathname;
+      loggedPathnameText = pathnameText;
       const isLocationPingPath = /^\/api\/riders\/[^/]+\/location\/?$/.test(pathnameText);
       const isExemptFromLimit =
         pathnameText === '/health' ||
@@ -184,6 +204,7 @@ export function buildTomatoDispatchApp(settingsOverrides = {}) {
           try {
             const verifiedCaller = jwtAuthority.verifyAccessCredential(bearerSnippet);
             rateBucketSubject = verifiedCaller.actorIdentifier;
+            loggedActorIdentifier = verifiedCaller.actorIdentifier;
           } catch {
             // Keep IP bucket when token is invalid or missing
           }

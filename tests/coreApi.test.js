@@ -46,6 +46,7 @@ before(async () => {
     rateLimitEnabled: true,
     rateLimitGeneralPerMin: 2000,
     rateLimitPingPerMin: 2000,
+    requestLogsEnabled: false,
   });
   const boundInfo = await runningHarness.startListening();
   serviceOrigin = boundInfo.baseUrl;
