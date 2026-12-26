@@ -16,6 +16,7 @@ import { mintPrefixedIdentifier } from '../kernel/uniqueTokens.js';
 import { hashPassphrase, verifyPassphrase } from '../security/passwordCipher.js';
 import { buildOpenApiDocument } from '../docs/openApiSpec.js';
 import { renderSwaggerPortalHtml } from '../docs/swaggerPortalHtml.js';
+import { renderLiveDashboardHtml } from '../docs/liveDashboardHtml.js';
 import {
   extractBearerCredential,
   readParsedJsonBody,
@@ -45,6 +46,7 @@ export function registerApiRoutes({
 }) {
   const openApiDocument = buildOpenApiDocument();
   const swaggerPortalMarkup = renderSwaggerPortalHtml();
+  const liveDashboardMarkup = renderLiveDashboardHtml();
 
   function authenticateCaller(incomingEnvelope, parsedSearchParams) {
     const bearerCredential = extractBearerCredential(incomingEnvelope, parsedSearchParams);
@@ -73,10 +75,15 @@ export function registerApiRoutes({
     writeHtmlReply(outboundReply, 200, swaggerPortalMarkup);
   });
 
+  routeRegistry.mountRoute('GET', '/dashboard', ({ outboundReply }) => {
+    writeHtmlReply(outboundReply, 200, liveDashboardMarkup);
+  });
+
   routeRegistry.mountRoute('GET', '/', ({ outboundReply }) => {
     writeJsonReply(outboundReply, 200, {
       service: 'Tomato Real-Time Delivery Dispatch API',
       docs: '/docs',
+      dashboard: '/dashboard',
       openapi: '/openapi.json',
       health: '/health',
     });
@@ -496,6 +503,17 @@ export function registerApiRoutes({
       .prepare('SELECT lifecycle_stage, COUNT(*) AS tally FROM parcel_orders GROUP BY lifecycle_stage')
       .all();
 
+    const oldestWaitingRow = ledger.connection
+      .prepare(`
+        SELECT MIN(ready_epoch_ms) AS oldest_ready_ms
+        FROM parcel_orders
+        WHERE lifecycle_stage = 'READY' AND assigned_courier_identifier IS NULL AND ready_epoch_ms IS NOT NULL
+      `)
+      .get();
+    const oldestWaitingReadySeconds = oldestWaitingRow?.oldest_ready_ms
+      ? Math.max(0, Math.round((Date.now() - oldestWaitingRow.oldest_ready_ms) / 100) / 10)
+      : 0;
+
     const latParam = Number.parseFloat(parsedSearchParams.get('lat') || '19.076');
     const lngParam = Number.parseFloat(parsedSearchParams.get('lng') || '72.8777');
     const surgeOverview = surgeBalancer.computeZoneSurge(
@@ -510,6 +528,9 @@ export function registerApiRoutes({
       invariants: {
         double_assignments: doubleAssignmentCheck.duplicate_count,
         capacity_breaches: capacityBreachCheck.breach_count,
+      },
+      dispatch_fairness: {
+        oldest_waiting_ready_seconds: oldestWaitingReadySeconds,
       },
       surge: surgeOverview,
       spatial: spatialStore.gatherSpatialMetrics(),

@@ -11,10 +11,14 @@ export function createAsyncDispatchWorker({
   let workerActive = true;
 
   const claimQueuedTicketStmt = ledger.connection.prepare(`
-    SELECT * FROM dispatch_work_queue
-    WHERE (ticket_stage = 'QUEUED' AND available_at_epoch_ms <= ?)
-       OR (ticket_stage = 'PROCESSING' AND leased_until_epoch_ms <= ?)
-    ORDER BY available_at_epoch_ms ASC, ticket_sequence ASC
+    SELECT q.*
+    FROM dispatch_work_queue q
+    LEFT JOIN parcel_orders p ON p.parcel_identifier = q.parcel_identifier
+    WHERE (q.ticket_stage = 'QUEUED' AND q.available_at_epoch_ms <= ?)
+       OR (q.ticket_stage = 'PROCESSING' AND q.leased_until_epoch_ms <= ?)
+    ORDER BY COALESCE(p.ready_epoch_ms, q.created_epoch_ms) ASC,
+             q.available_at_epoch_ms ASC,
+             q.ticket_sequence ASC
     LIMIT 1
   `);
   const leaseTicketStmt = ledger.connection.prepare(`

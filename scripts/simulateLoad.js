@@ -36,6 +36,7 @@ async function runLoadSimulation() {
       dispatchSweepIntervalMs: 120,
       dispatchRetryBackoffMs: 250,
       rateLimitEnabled: false,
+      requestLogsEnabled: false,
     });
     const boundInfo = await embeddedApp.startListening();
     targetOrigin = boundInfo.baseUrl;

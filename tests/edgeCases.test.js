@@ -255,3 +255,28 @@ test('Sliding-window rate limiter enforces per-actor limit with 429 and headers'
     await tightHarness.stopGracefully();
   }
 });
+
+test('Live SSE dashboard renders and admin ops metrics report dispatch fairness wait time', async () => {
+  const dashboardReply = await invokeEdgeApi('/dashboard');
+  assert.equal(dashboardReply.statusCode, 200);
+  assert.match(String(dashboardReply.payload), /Tomato Dispatch Live Console/);
+
+  const adminRegister = await invokeEdgeApi('/api/auth/register', {
+    httpMethod: 'POST',
+    requestBody: {
+      email: 'ops.admin@tomato.test',
+      password: 'adminPassword123',
+      role: 'admin',
+      name: 'Ops Admin',
+    },
+  });
+  assert.equal(adminRegister.statusCode, 201);
+
+  const metricsReply = await invokeEdgeApi('/api/ops/metrics', {
+    bearerToken: adminRegister.payload.token,
+  });
+  assert.equal(metricsReply.statusCode, 200);
+  assert.equal(metricsReply.payload.invariants.double_assignments, 0);
+  assert.equal(metricsReply.payload.invariants.capacity_breaches, 0);
+  assert.equal(typeof metricsReply.payload.dispatch_fairness.oldest_waiting_ready_seconds, 'number');
+});
