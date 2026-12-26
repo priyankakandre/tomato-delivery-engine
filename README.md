@@ -10,8 +10,11 @@ cp .env.example .env
 npm start
 ```
 
-- API root: `http://localhost:3000/`
-- Live SSE tracking & ops console: `http://localhost:3000/dashboard`
+- Live API (Render): `https://tomato-delivery-engine.onrender.com`
+- Live SSE tracking & ops console: `https://tomato-delivery-engine.onrender.com/dashboard`
+- Live Swagger UI: `https://tomato-delivery-engine.onrender.com/docs`
+- Local API root: `http://localhost:3000/`
+- Local SSE tracking & ops console: `http://localhost:3000/dashboard`
 - Interactive OpenAPI docs: `http://localhost:3000/docs`
 - OpenAPI 3.1 JSON spec: `http://localhost:3000/openapi.json`
 - Health check: `http://localhost:3000/health`
